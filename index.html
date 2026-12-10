@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grenznahe Orte: Rosenheim, Miesbach, Traunstein & Langkampfen (Tirol)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS & JS (100% API-Key-frei über unpkg) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar für die Sidebar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Pulsierender Marker für Langkampfen (Österreich) */
+        .langkampfen-marker-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .langkampfen-pulse {
+            position: absolute;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.35);
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+
+        .langkampfen-pin {
+            position: relative;
+            width: 28px;
+            height: 28px;
+            background: linear-gradient(135deg, #ef4444, #ea580c);
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 4px 12px rgba(220, 38, 38, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 11px;
+            z-index: 2;
+        }
+
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.55);
+                opacity: 0.9;
+            }
+            80%, 100% {
+                transform: scale(1.5);
+                opacity: 0;
+            }
+        }
+
+        /* Standard Marker Styles */
+        .custom-pin {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .custom-pin:hover, .custom-pin.active-pin {
+            transform: scale(1.42);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.55);
+            z-index: 1000 !important;
+        }
+
+        /* Farbliche Unterscheidung nach Landkreis / Region */
+        .pin-rosenheim {
+            background-color: #2563eb; /* Blau: Raum Rosenheim */
+        }
+        .pin-rosenheim.pin-stadt {
+            width: 22px;
+            height: 22px;
+            ring: 2px solid #93c5fd;
+        }
+        .pin-miesbach {
+            background-color: #059669; /* Smaragdgrün: Landkreis Miesbach */
+        }
+        .pin-traunstein {
+            background-color: #7c3aed; /* Violett: Landkreis Traunstein */
+        }
+        .pin-forst {
+            border-style: dashed !important;
+            opacity: 0.9;
+        }
+
+        /* Leaflet Popup & Control Anpassungen */
+        .leaflet-popup-content-wrapper {
+            border-radius: 14px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            padding: 2px;
+        }
+        .leaflet-popup-content {
+            margin: 12px 14px;
+            font-family: 'Inter', sans-serif;
+        }
+        .leaflet-control-layers {
+            border-radius: 12px !important;
+            border: 1px solid #e2e8f0 !important;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+            font-family: 'Inter', sans-serif;
+            font-size: 12px;
+            padding: 4px 6px !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Mobile Header (nur auf Smartphones/Tablets unter lg sichtbar) -->
+    <header class="lg:hidden bg-white border-b border-slate-200 px-3 py-2.5 flex items-center justify-between gap-2 z-30 shadow-sm">
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <i class="fa-solid fa-car text-sm"></i>
+            </div>
+            <div class="min-w-0">
+                <h1 class="font-bold text-xs sm:text-sm text-slate-900 leading-tight truncate">RO · MB · TS & Langkampfen</h1>
+                <p class="text-[11px] text-slate-500 truncate">PKW-Routen · 97 Orte (DE/AT)</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="downloadStandaloneHTML()" class="px-2.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-medium flex items-center gap-1 transition shadow-sm" title="Eigenständige HTML-Datei zum Teilen herunterladen">
+                <i class="fa-solid fa-share-nodes"></i>
+                <span class="hidden sm:inline">Teilen</span>
+            </button>
+            <button id="mobileToggleBtn" class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-list"></i>
+                <span id="mobileToggleText">Liste</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Linke Seitenleiste (Sidebar) -->
+    <aside id="sidebar" class="w-full lg:w-[420px] xl:w-[450px] bg-white border-r border-slate-200 flex flex-col h-[calc(100vh-53px)] lg:h-screen z-20 shadow-lg lg:shadow-none transition-transform duration-300 absolute lg:relative inset-0 translate-y-full lg:translate-y-0">
+        
+        <!-- Desktop Header -->
+        <div class="hidden lg:block p-4 border-b border-slate-100 bg-gradient-to-br from-slate-900 to-slate-800 text-white">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30">
+                    BMF Anlage 2 & 3 · 30-km-Zone
+                </span>
+                <button onclick="downloadStandaloneHTML()" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/30 flex items-center gap-1.5 transition cursor-pointer" title="Komplette Anwendung als eigenständige HTML-Datei herunterladen und versenden">
+                    <i class="fa-solid fa-download"></i>
+                    HTML herunterladen
+                </button>
+            </div>
+            <h1 class="text-lg font-bold tracking-tight mt-1">Rosenheim, Miesbach & Traunstein</h1>
+            <p class="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                Alle 97 erfassten Orte (DE) mit echter PKW-Routenberechnung nach Langkampfen (Tirol, AT).
+            </p>
+        </div>
+
+        <!-- Fokus-Card: Langkampfen (Österreich) -->
+        <div class="p-3 bg-red-50/80 border-b border-red-100">
+            <div class="bg-white rounded-xl p-2.5 border border-red-200/80 shadow-sm flex items-center justify-between gap-2.5 cursor-pointer hover:border-red-400 transition" onclick="focusLangkampfen()">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0 relative">
+                        <span class="animate-ping absolute inline-flex h-5 w-5 rounded-full bg-red-400 opacity-40"></span>
+                        <i class="fa-solid fa-location-crosshairs text-sm relative z-10"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold text-sm text-slate-900">Langkampfen (Tirol)</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">AT</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">GKZ: 70515 · 47.5515° N, 12.1045° E</p>
+                    </div>
+                </div>
+                <span class="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition" title="Auf Langkampfen zentrieren">
+                    <i class="fa-solid fa-crosshairs text-xs"></i>
+                </span>
+            </div>
+        </div>
+
+        <!-- Suchfeld, Filter-Tabs & Sortierung -->
+        <div class="p-3 border-b border-slate-100 space-y-2.5 bg-slate-50/70">
+            <!-- Suchfeld & Sortierung -->
+            <div class="flex gap-2">
+                <div class="relative flex-1">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Name, PLZ oder AGS..." 
+                        class="w-full pl-8 pr-7 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition shadow-sm"
+                    >
+                    <button id="clearSearchBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+
+                <!-- Sortier-Auswahl -->
+                <select id="sortSelect" class="px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 shadow-sm cursor-pointer" title="Sortierung wählen">
+                    <option value="name">Sortieren: A–Z</option>
+                    <option value="plz">Postleitzahl</option>
+                    <option value="distance">PKW-Strecke (km)</option>
+                    <option value="duration">Fahrzeit (Min.)</option>
+                </select>
+            </div>
+
+            <!-- Landkreis-Filter-Tabs -->
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5" id="filterChips">
+                <button data-filter="all" class="filter-chip active px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 text-white shadow-sm transition">
+                    Alle (97)
+                </button>
+                <button data-filter="Rosenheim" class="filter-chip px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-white text-slate-600 border border-slate-200 hover:bg-blue-50 transition flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-blue-600"></span> Rosenheim (44)
+                </button>
+                <button data-filter="Miesbach" class="filter-chip px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 transition flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span> Miesbach (16)
+                </button>
+                <button data-filter="Traunstein" class="filter-chip px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-white text-slate-600 border border-slate-200 hover:bg-violet-50 transition flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-violet-600"></span> Traunstein (37)
+                </button>
+            </div>
+
+            <!-- Batch-Button für OSRM Live-Berechnung aller angezeigten Orte -->
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+                <button id="batchRouteBtn" onclick="loadAllVisibleRoutes()" class="w-full py-1.5 px-2.5 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-[11px] font-semibold flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-route"></i>
+                    <span id="batchRouteBtnText">Alle PKW-Strecken live laden (OSRM)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Ergebnisliste -->
+        <div id="locationList" class="flex-1 overflow-y-auto p-3 space-y-2">
+            <!-- Wird dynamisch per JavaScript befüllt -->
+        </div>
+
+        <!-- Fußzeile mit Aktionsbuttons (Alle zeigen + CSV-Export) -->
+        <div class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+            <button onclick="resetMapView()" class="flex-1 py-2.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-expand"></i>
+                Gesamtansicht
+            </button>
+            <button onclick="exportFilteredCSV()" class="py-2.5 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition" title="Gefilterte Liste als CSV herunterladen">
+                <i class="fa-solid fa-file-csv text-emerald-600 text-sm"></i>
+                CSV-Export
+            </button>
+        </div>
+    </aside>
+
+    <!-- Rechte Hauptansicht: Interaktive Karte -->
+    <main class="flex-1 relative h-[calc(100vh-53px)] lg:h-screen w-full">
+        <div id="map" class="w-full h-full z-10"></div>
+
+        <!-- Schwebende Info-Box oben (PKW-Routenanzeige bei Auswahl) -->
+        <div id="routeBanner" class="hidden absolute top-4 left-14 right-4 sm:left-14 sm:right-auto sm:w-88 bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 p-3.5 z-[1000] transition-all">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md flex items-center gap-1">
+                            <i class="fa-solid fa-car"></i> PKW-Route nach Langkampfen
+                        </span>
+                        <span id="routeStatusBadge" class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            OSRM Live
+                        </span>
+                    </div>
+                    <h3 id="bannerTitle" class="font-bold text-sm text-slate-900 mt-1.5">Gemeindename</h3>
+                    <p id="bannerSub" class="text-xs text-slate-500">PLZ · AGS</p>
+                </div>
+                <button onclick="clearRouteLine()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100" title="Auswahl & Route schließen">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+            <div class="mt-2.5 pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-2">
+                <div class="bg-blue-50/70 px-2.5 py-1.5 rounded-xl border border-blue-100">
+                    <span class="text-[10px] text-slate-500 block">Fahrtstrecke (PKW)</span>
+                    <span id="bannerDistance" class="text-sm font-bold text-blue-700">0,0 km</span>
+                </div>
+                <div class="bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200/70">
+                    <span class="text-[10px] text-slate-500 block">Geschätzte Fahrzeit</span>
+                    <span id="bannerDuration" class="text-sm font-bold text-slate-800">0 Min.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast-Benachrichtigung -->
+        <div id="toastNotification" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-xl z-[2000] flex items-center gap-2 transition-opacity">
+            <i class="fa-solid fa-circle-check text-emerald-400"></i>
+            <span id="toastMessage">Aktion erfolgreich.</span>
+        </div>
+
+        <!-- Karten-Legende unten rechts -->
+        <div class="absolute bottom-6 right-4 bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 p-3.5 z-[1000] max-w-[255px]">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Legende</h4>
+            <ul class="space-y-2 text-xs text-slate-700">
+                <li class="flex items-center gap-2.5">
+                    <span class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-red-500 to-orange-600 border-2 border-white shadow shrink-0 ring-2 ring-red-200"></span>
+                    <span class="font-medium text-slate-900">Langkampfen (Tirol, AT)</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                    <span class="w-3.5 h-3.5 rounded-full bg-blue-600 border-2 border-white shadow shrink-0"></span>
+                    <span>Raum Rosenheim (44)</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                    <span class="w-3.5 h-3.5 rounded-full bg-emerald-600 border-2 border-white shadow shrink-0"></span>
+                    <span>Landkreis Miesbach (16)</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                    <span class="w-3.5 h-3.5 rounded-full bg-violet-600 border-2 border-white shadow shrink-0"></span>
+                    <span>Landkreis Traunstein (37)</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                    <span class="w-3.5 h-3.5 rounded-full bg-slate-400 border-2 border-dashed border-white shadow shrink-0"></span>
+                    <span class="text-[11px] text-slate-600">Gemeindefreies Gebiet (4)</span>
+                </li>
+                <li class="flex items-center gap-2.5 pt-1 border-t border-slate-100">
+                    <span class="w-4 h-1 rounded-full bg-blue-600 shrink-0"></span>
+                    <span class="text-[11px] text-slate-600">PKW-Route (OSRM Live)</span>
+                </li>
+            </ul>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * 1. Bezugspunkt Langkampfen (Tirol, Österreich)
+         */
+        const langkampfenData = {
+            id: "langkampfen",
+            name: "Langkampfen",
+            region: "Bezirk Kufstein, Tirol (Österreich)",
+            plz: "6336",
+            gkz: "70515",
+            lat: 47.5515,
+            lng: 12.1045
+        };
+
+        /**
+         * 2. Alle 97 erfassten deutschen Einträge aus Anlage 3 (PDF):
+         *    - 44 Einträge Raum Rosenheim (41 Gemeinden LK Rosenheim, 1 Kreisfreie Stadt Rosenheim, 2 Gemeindefreie Gebiete)
+         *    - 16 Einträge Landkreis Miesbach
+         *    - 37 Einträge Landkreis Traunstein (35 Gemeinden, 2 Gemeindefreie Gebiete)
+         */
+        const allLocations = [
+            // === 1. RAUM ROSENHEIM (44 Einträge) ===
+            { id: "09187113", name: "Amerang", kreis: "Rosenheim", plz: "83123", ags: "09187113", lat: 47.9917, lng: 12.3081, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 67.4, roadMin: 56, isLiveOsrm: false },
+            { id: "09187114", name: "Aschau i.Chiemgau", kreis: "Rosenheim", plz: "83229", ags: "09187114", lat: 47.7753, lng: 12.3242, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 44.2, roadMin: 39, isLiveOsrm: false },
+            { id: "09187116", name: "Babensham", kreis: "Rosenheim", plz: "83547", ags: "09187116", lat: 48.0789, lng: 12.2636, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 75.8, roadMin: 64, isLiveOsrm: false },
+            { id: "09187117", name: "Bad Aibling", kreis: "Rosenheim", plz: "83043", ags: "09187117", lat: 47.8639, lng: 12.0086, type: "gemeinde", categoryLabel: "Stadt (LK Rosenheim)", roadKm: 46.5, roadMin: 38, isLiveOsrm: false },
+            { id: "09187128", name: "Bad Endorf", kreis: "Rosenheim", plz: "83093", ags: "09187128", lat: 47.9058, lng: 12.2997, type: "gemeinde", categoryLabel: "Markt (LK Rosenheim)", roadKm: 56.2, roadMin: 47, isLiveOsrm: false },
+            { id: "09187129", name: "Bad Feilnbach", kreis: "Rosenheim", plz: "83075", ags: "09187129", lat: 47.7744, lng: 12.0086, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 36.8, roadMin: 31, isLiveOsrm: false },
+            { id: "09187118", name: "Bernau a.Chiemsee", kreis: "Rosenheim", plz: "83233", ags: "09187118", lat: 47.8122, lng: 12.3714, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 49.6, roadMin: 38, isLiveOsrm: false },
+            { id: "09187120", name: "Brannenburg", kreis: "Rosenheim", plz: "83098", ags: "09187120", lat: 47.7383, lng: 12.1033, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 25.4, roadMin: 22, isLiveOsrm: false },
+            { id: "09187121", name: "Breitbrunn a.Chiemsee", kreis: "Rosenheim", plz: "83254", ags: "09187121", lat: 47.8878, lng: 12.3983, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 61.5, roadMin: 49, isLiveOsrm: false },
+            { id: "09187122", name: "Bruckmühl", kreis: "Rosenheim", plz: "83052", ags: "09187122", lat: 47.8794, lng: 11.9114, type: "gemeinde", categoryLabel: "Markt (LK Rosenheim)", roadKm: 53.4, roadMin: 43, isLiveOsrm: false },
+            { id: "09187123", name: "Chiemsee", kreis: "Rosenheim", plz: "83256", ags: "09187123", lat: 47.8719, lng: 12.3964, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 55.8, roadMin: 46, isLiveOsrm: false },
+            { id: "09187125", name: "Eggstätt", kreis: "Rosenheim", plz: "83125", ags: "09187125", lat: 47.9325, lng: 12.3733, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 63.2, roadMin: 52, isLiveOsrm: false },
+            { id: "09187126", name: "Eiselfing", kreis: "Rosenheim", plz: "83549", ags: "09187126", lat: 48.0419, lng: 12.2447, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 71.4, roadMin: 60, isLiveOsrm: false },
+            { id: "09187130", name: "Feldkirchen-Westerham", kreis: "Rosenheim", plz: "83620", ags: "09187130", lat: 47.9061, lng: 11.8489, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 59.8, roadMin: 46, isLiveOsrm: false },
+            { id: "09187131", name: "Flintsbach a.Inn", kreis: "Rosenheim", plz: "83126", ags: "09187131", lat: 47.7289, lng: 12.1319, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 23.8, roadMin: 20, isLiveOsrm: false },
+            { id: "09187132", name: "Frasdorf", kreis: "Rosenheim", plz: "83112", ags: "09187132", lat: 47.8058, lng: 12.2886, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 41.5, roadMin: 33, isLiveOsrm: false },
+            { id: "09187134", name: "Griesstätt", kreis: "Rosenheim", plz: "83556", ags: "09187134", lat: 47.9942, lng: 12.1939, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 64.9, roadMin: 54, isLiveOsrm: false },
+            { id: "09187137", name: "Großkarolinenfeld", kreis: "Rosenheim", plz: "83109", ags: "09187137", lat: 47.8906, lng: 12.0811, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 48.2, roadMin: 40, isLiveOsrm: false },
+            { id: "09187138", name: "Gstadt a.Chiemsee", kreis: "Rosenheim", plz: "83257", ags: "09187138", lat: 47.8808, lng: 12.4167, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 60.4, roadMin: 48, isLiveOsrm: false },
+            { id: "09187139", name: "Halfing", kreis: "Rosenheim", plz: "83128", ags: "09187139", lat: 47.9497, lng: 12.2753, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 61.8, roadMin: 52, isLiveOsrm: false },
+            { id: "09187145", name: "Höslwang", kreis: "Rosenheim", plz: "83129", ags: "09187145", lat: 47.9531, lng: 12.3267, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 64.1, roadMin: 54, isLiveOsrm: false },
+            { id: "09187148", name: "Kiefersfelden", kreis: "Rosenheim", plz: "83088", ags: "09187148", lat: 47.6156, lng: 12.1894, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 11.2, roadMin: 12, isLiveOsrm: false },
+            { id: "09187150", name: "Kolbermoor", kreis: "Rosenheim", plz: "83059", ags: "09187150", lat: 47.8481, lng: 12.0631, type: "gemeinde", categoryLabel: "Stadt (LK Rosenheim)", roadKm: 42.1, roadMin: 34, isLiveOsrm: false },
+            { id: "09187154", name: "Neubeuern", kreis: "Rosenheim", plz: "83115", ags: "09187154", lat: 47.7728, lng: 12.1422, type: "gemeinde", categoryLabel: "Markt (LK Rosenheim)", roadKm: 29.8, roadMin: 24, isLiveOsrm: false },
+            { id: "09187156", name: "Nußdorf a.Inn", kreis: "Rosenheim", plz: "83131", ags: "09187156", lat: 47.7397, lng: 12.1567, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 25.9, roadMin: 22, isLiveOsrm: false },
+            { id: "09187157", name: "Oberaudorf", kreis: "Rosenheim", plz: "83080", ags: "09187157", lat: 47.6481, lng: 12.1722, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 15.1, roadMin: 15, isLiveOsrm: false },
+            { id: "09187162", name: "Prien a.Chiemsee", kreis: "Rosenheim", plz: "83209", ags: "09187162", lat: 47.8561, lng: 12.3464, type: "gemeinde", categoryLabel: "Markt (LK Rosenheim)", roadKm: 52.8, roadMin: 42, isLiveOsrm: false },
+            { id: "09187163", name: "Prutting", kreis: "Rosenheim", plz: "83134", ags: "09187163", lat: 47.8950, lng: 12.1936, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 48.6, roadMin: 40, isLiveOsrm: false },
+            { id: "09187164", name: "Ramerberg", kreis: "Rosenheim", plz: "83561", ags: "09187164", lat: 48.0156, lng: 12.1558, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 65.4, roadMin: 53, isLiveOsrm: false },
+            { id: "09187165", name: "Raubling", kreis: "Rosenheim", plz: "83064", ags: "09187165", lat: 47.7889, lng: 12.1069, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 31.6, roadMin: 25, isLiveOsrm: false },
+            { id: "09187167", name: "Riedering", kreis: "Rosenheim", plz: "83083", ags: "09187167", lat: 47.8383, lng: 12.2036, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 42.9, roadMin: 35, isLiveOsrm: false },
+            { id: "09187168", name: "Rimsting", kreis: "Rosenheim", plz: "83253", ags: "09187168", lat: 47.8781, lng: 12.3389, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 55.4, roadMin: 45, isLiveOsrm: false },
+            { id: "09187169", name: "Rohrdorf", kreis: "Rosenheim", plz: "83101", ags: "09187169", lat: 47.7989, lng: 12.1694, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 33.4, roadMin: 26, isLiveOsrm: false },
+            { id: "09163000", name: "Rosenheim", kreis: "Rosenheim", plz: "83022", ags: "09163000", lat: 47.8564, lng: 12.1289, type: "stadt", categoryLabel: "Kreisfreie Stadt", roadKm: 41.2, roadMin: 33, isLiveOsrm: false },
+            { id: "09187170", name: "Rott a.Inn", kreis: "Rosenheim", plz: "83543", ags: "09187170", lat: 47.9831, lng: 12.1275, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 60.8, roadMin: 49, isLiveOsrm: false },
+            { id: "09187451", name: "Rotter Forst-Nord", kreis: "Rosenheim", plz: "—", ags: "09187451", lat: 48.0050, lng: 12.0950, type: "forst", categoryLabel: "Gemeindefreies Gebiet (LK RO)", roadKm: 63.5, roadMin: 52, isLiveOsrm: false },
+            { id: "09187452", name: "Rotter Forst-Süd", kreis: "Rosenheim", plz: "—", ags: "09187452", lat: 47.9680, lng: 12.0900, type: "forst", categoryLabel: "Gemeindefreies Gebiet (LK RO)", roadKm: 59.1, roadMin: 48, isLiveOsrm: false },
+            { id: "09187172", name: "Samerberg", kreis: "Rosenheim", plz: "83122", ags: "09187172", lat: 47.7867, lng: 12.2056, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 37.9, roadMin: 33, isLiveOsrm: false },
+            { id: "09187142", name: "Schechen", kreis: "Rosenheim", plz: "83135", ags: "09187142", lat: 47.9267, lng: 12.1319, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 52.3, roadMin: 43, isLiveOsrm: false },
+            { id: "09187173", name: "Schonstett", kreis: "Rosenheim", plz: "83137", ags: "09187173", lat: 47.9708, lng: 12.2533, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 63.7, roadMin: 53, isLiveOsrm: false },
+            { id: "09187174", name: "Söchtenau", kreis: "Rosenheim", plz: "83139", ags: "09187174", lat: 47.9258, lng: 12.2442, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 56.9, roadMin: 47, isLiveOsrm: false },
+            { id: "09187177", name: "Stephanskirchen", kreis: "Rosenheim", plz: "83071", ags: "09187177", lat: 47.8556, lng: 12.1778, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 44.1, roadMin: 36, isLiveOsrm: false },
+            { id: "09187179", name: "Tuntenhausen", kreis: "Rosenheim", plz: "83104", ags: "09187179", lat: 47.9353, lng: 12.0156, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 55.6, roadMin: 46, isLiveOsrm: false },
+            { id: "09187181", name: "Vogtareuth", kreis: "Rosenheim", plz: "83569", ags: "09187181", lat: 47.9519, lng: 12.1819, type: "gemeinde", categoryLabel: "Gemeinde (LK Rosenheim)", roadKm: 57.4, roadMin: 48, isLiveOsrm: false },
+
+            // === 2. LANDKREIS MIESBACH (16 Einträge) ===
+            { id: "09182111", name: "Bad Wiessee", kreis: "Miesbach", plz: "83707", ags: "09182111", lat: 47.7167, lng: 11.7167, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 49.5, roadMin: 51, isLiveOsrm: false },
+            { id: "09182112", name: "Bayrischzell", kreis: "Miesbach", plz: "83735", ags: "09182112", lat: 47.6736, lng: 12.0156, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 23.4, roadMin: 26, isLiveOsrm: false },
+            { id: "09182114", name: "Fischbachau", kreis: "Miesbach", plz: "83730", ags: "09182114", lat: 47.7219, lng: 11.9519, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 33.8, roadMin: 35, isLiveOsrm: false },
+            { id: "09182116", name: "Gmund a. Tegernsee", kreis: "Miesbach", plz: "83703", ags: "09182116", lat: 47.7492, lng: 11.7375, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 51.2, roadMin: 49, isLiveOsrm: false },
+            { id: "09182119", name: "Hausham", kreis: "Miesbach", plz: "83734", ags: "09182119", lat: 47.7525, lng: 11.8394, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 46.8, roadMin: 45, isLiveOsrm: false },
+            { id: "09182120", name: "Holzkirchen", kreis: "Miesbach", plz: "83607", ags: "09182120", lat: 47.8783, lng: 11.7014, type: "gemeinde", categoryLabel: "Markt (LK Miesbach)", roadKm: 67.2, roadMin: 51, isLiveOsrm: false },
+            { id: "09182123", name: "Irschenberg", kreis: "Miesbach", plz: "83737", ags: "09182123", lat: 47.8314, lng: 11.9136, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 47.6, roadMin: 38, isLiveOsrm: false },
+            { id: "09182124", name: "Kreuth", kreis: "Miesbach", plz: "83708", ags: "09182124", lat: 47.6458, lng: 11.7444, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 41.2, roadMin: 42, isLiveOsrm: false },
+            { id: "09182125", name: "Miesbach", kreis: "Miesbach", plz: "83714", ags: "09182125", lat: 47.7889, lng: 11.8339, type: "gemeinde", categoryLabel: "Stadt (LK Miesbach)", roadKm: 49.4, roadMin: 44, isLiveOsrm: false },
+            { id: "09182129", name: "Rottach-Egern", kreis: "Miesbach", plz: "83700", ags: "09182129", lat: 47.6908, lng: 11.7711, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 45.8, roadMin: 47, isLiveOsrm: false },
+            { id: "09182131", name: "Schliersee", kreis: "Miesbach", plz: "83727", ags: "09182131", lat: 47.7347, lng: 11.8603, type: "gemeinde", categoryLabel: "Markt (LK Miesbach)", roadKm: 41.9, roadMin: 42, isLiveOsrm: false },
+            { id: "09182132", name: "Tegernsee", kreis: "Miesbach", plz: "83684", ags: "09182132", lat: 47.7114, lng: 11.7583, type: "gemeinde", categoryLabel: "Stadt (LK Miesbach)", roadKm: 47.9, roadMin: 48, isLiveOsrm: false },
+            { id: "09182133", name: "Valley", kreis: "Miesbach", plz: "83626", ags: "09182133", lat: 47.8931, lng: 11.7789, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 61.4, roadMin: 48, isLiveOsrm: false },
+            { id: "09182134", name: "Waakirchen", kreis: "Miesbach", plz: "83666", ags: "09182134", lat: 47.7689, lng: 11.6789, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 56.8, roadMin: 54, isLiveOsrm: false },
+            { id: "09182136", name: "Warngau", kreis: "Miesbach", plz: "83627", ags: "09182136", lat: 47.8333, lng: 11.7333, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 60.5, roadMin: 52, isLiveOsrm: false },
+            { id: "09182137", name: "Weyarn", kreis: "Miesbach", plz: "83629", ags: "09182137", lat: 47.8617, lng: 11.8006, type: "gemeinde", categoryLabel: "Gemeinde (LK Miesbach)", roadKm: 55.9, roadMin: 44, isLiveOsrm: false },
+
+            // === 3. LANDKREIS TRAUNSTEIN (37 Einträge) ===
+            { id: "09189111", name: "Altenmarkt a.d.Alz", kreis: "Traunstein", plz: "83352", ags: "09189111", lat: 47.9994, lng: 12.5361, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 82.4, roadMin: 64, isLiveOsrm: false },
+            { id: "09189113", name: "Bergen", kreis: "Traunstein", plz: "83346", ags: "09189113", lat: 47.8083, lng: 12.5917, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 66.8, roadMin: 50, isLiveOsrm: false },
+            { id: "09189114", name: "Chieming", kreis: "Traunstein", plz: "83339", ags: "09189114", lat: 47.8906, lng: 12.5339, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 68.5, roadMin: 53, isLiveOsrm: false },
+            { id: "09189451", name: "Chiemsee", kreis: "Traunstein", plz: "—", ags: "09189451", lat: 47.8680, lng: 12.4600, type: "forst", categoryLabel: "Gemeindefreies Gebiet (LK TS)", roadKm: 62.1, roadMin: 49, isLiveOsrm: false },
+            { id: "09189115", name: "Engelsberg", kreis: "Traunstein", plz: "84549", ags: "09189115", lat: 48.1117, lng: 12.5489, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 94.8, roadMin: 74, isLiveOsrm: false },
+            { id: "09189118", name: "Fridolfing", kreis: "Traunstein", plz: "83413", ags: "09189118", lat: 47.9986, lng: 12.8256, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 98.2, roadMin: 76, isLiveOsrm: false },
+            { id: "09189119", name: "Grabenstätt", kreis: "Traunstein", plz: "83355", ags: "09189119", lat: 47.8439, lng: 12.5439, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 62.4, roadMin: 46, isLiveOsrm: false },
+            { id: "09189120", name: "Grassau", kreis: "Traunstein", plz: "83224", ags: "09189120", lat: 47.7789, lng: 12.4539, type: "gemeinde", categoryLabel: "Markt (LK Traunstein)", roadKm: 53.6, roadMin: 43, isLiveOsrm: false },
+            { id: "09189124", name: "Inzell", kreis: "Traunstein", plz: "83334", ags: "09189124", lat: 47.7639, lng: 12.7467, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 75.4, roadMin: 61, isLiveOsrm: false },
+            { id: "09189126", name: "Kienberg", kreis: "Traunstein", plz: "83361", ags: "09189126", lat: 48.0344, lng: 12.4639, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 82.9, roadMin: 66, isLiveOsrm: false },
+            { id: "09189127", name: "Kirchanschöring", kreis: "Traunstein", plz: "83417", ags: "09189127", lat: 47.9539, lng: 12.8389, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 94.5, roadMin: 73, isLiveOsrm: false },
+            { id: "09189129", name: "Marquartstein", kreis: "Traunstein", plz: "83250", ags: "09189129", lat: 47.7575, lng: 12.4614, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 49.2, roadMin: 44, isLiveOsrm: false },
+            { id: "09189130", name: "Nußdorf", kreis: "Traunstein", plz: "83365", ags: "09189130", lat: 47.9039, lng: 12.5961, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 72.1, roadMin: 55, isLiveOsrm: false },
+            { id: "09189133", name: "Obing", kreis: "Traunstein", plz: "83119", ags: "09189133", lat: 48.0044, lng: 12.4114, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 76.2, roadMin: 62, isLiveOsrm: false },
+            { id: "09189134", name: "Palling", kreis: "Traunstein", plz: "83349", ags: "09189134", lat: 48.0014, lng: 12.6383, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 87.6, roadMin: 68, isLiveOsrm: false },
+            { id: "09189135", name: "Petting", kreis: "Traunstein", plz: "83367", ags: "09189135", lat: 47.9114, lng: 12.8161, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 89.4, roadMin: 69, isLiveOsrm: false },
+            { id: "09189137", name: "Pittenhart", kreis: "Traunstein", plz: "83132", ags: "09189137", lat: 47.9789, lng: 12.3839, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 71.8, roadMin: 58, isLiveOsrm: false },
+            { id: "09189139", name: "Reit im Winkl", kreis: "Traunstein", plz: "83242", ags: "09189139", lat: 47.6767, lng: 12.4706, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 36.4, roadMin: 36, isLiveOsrm: false },
+            { id: "09189140", name: "Ruhpolding", kreis: "Traunstein", plz: "83324", ags: "09189140", lat: 47.7614, lng: 12.6461, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 69.8, roadMin: 56, isLiveOsrm: false },
+            { id: "09189141", name: "Schleching", kreis: "Traunstein", plz: "83259", ags: "09189141", lat: 47.7194, lng: 12.3989, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 41.8, roadMin: 38, isLiveOsrm: false },
+            { id: "09189142", name: "Schnaitsee", kreis: "Traunstein", plz: "83530", ags: "09189142", lat: 48.0750, lng: 12.3714, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 81.5, roadMin: 67, isLiveOsrm: false },
+            { id: "09189143", name: "Seeon-Seebruck", kreis: "Traunstein", plz: "83358", ags: "09189143", lat: 47.9539, lng: 12.4639, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 72.6, roadMin: 57, isLiveOsrm: false },
+            { id: "09189145", name: "Siegsdorf", kreis: "Traunstein", plz: "83313", ags: "09189145", lat: 47.8239, lng: 12.6461, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 68.2, roadMin: 51, isLiveOsrm: false },
+            { id: "09189146", name: "Staudach-Egerndach", kreis: "Traunstein", plz: "83224", ags: "09189146", lat: 47.7839, lng: 12.4839, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 55.9, roadMin: 45, isLiveOsrm: false },
+            { id: "09189148", name: "Surberg", kreis: "Traunstein", plz: "83362", ags: "09189148", lat: 47.8689, lng: 12.6839, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 74.9, roadMin: 56, isLiveOsrm: false },
+            { id: "09189149", name: "Tacherting", kreis: "Traunstein", plz: "83342", ags: "09189149", lat: 48.0750, lng: 12.5667, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 90.4, roadMin: 70, isLiveOsrm: false },
+            { id: "09189150", name: "Taching a.See", kreis: "Traunstein", plz: "83373", ags: "09189150", lat: 47.9667, lng: 12.7333, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 85.1, roadMin: 66, isLiveOsrm: false },
+            { id: "09189152", name: "Tittmoning", kreis: "Traunstein", plz: "84529", ags: "09189152", lat: 48.0617, lng: 12.7667, type: "gemeinde", categoryLabel: "Stadt (LK Traunstein)", roadKm: 103.5, roadMin: 80, isLiveOsrm: false },
+            { id: "09189154", name: "Traunreut", kreis: "Traunstein", plz: "83301", ags: "09189154", lat: 47.9639, lng: 12.5917, type: "gemeinde", categoryLabel: "Stadt (LK Traunstein)", roadKm: 78.6, roadMin: 60, isLiveOsrm: false },
+            { id: "09189155", name: "Traunstein", kreis: "Traunstein", plz: "83278", ags: "09189155", lat: 47.8683, lng: 12.6433, type: "gemeinde", categoryLabel: "Große Kreisstadt (LK TS)", roadKm: 71.2, roadMin: 53, isLiveOsrm: false },
+            { id: "09189157", name: "Trostberg", kreis: "Traunstein", plz: "83308", ags: "09189157", lat: 48.0275, lng: 12.5556, type: "gemeinde", categoryLabel: "Stadt (LK Traunstein)", roadKm: 85.4, roadMin: 66, isLiveOsrm: false },
+            { id: "09189159", name: "Übersee", kreis: "Traunstein", plz: "83236", ags: "09189159", lat: 47.8214, lng: 12.4861, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 56.8, roadMin: 43, isLiveOsrm: false },
+            { id: "09189160", name: "Unterwössen", kreis: "Traunstein", plz: "83246", ags: "09189160", lat: 47.7289, lng: 12.4639, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 45.1, roadMin: 41, isLiveOsrm: false },
+            { id: "09189161", name: "Vachendorf", kreis: "Traunstein", plz: "83377", ags: "09189161", lat: 47.8414, lng: 12.5961, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 66.9, roadMin: 50, isLiveOsrm: false },
+            { id: "09189162", name: "Waging a.See", kreis: "Traunstein", plz: "83329", ags: "09189162", lat: 47.9367, lng: 12.7339, type: "gemeinde", categoryLabel: "Markt (LK Traunstein)", roadKm: 82.8, roadMin: 63, isLiveOsrm: false },
+            { id: "09189452", name: "Waginger See", kreis: "Traunstein", plz: "—", ags: "09189452", lat: 47.9450, lng: 12.7550, type: "forst", categoryLabel: "Gemeindefreies Gebiet (LK TS)", roadKm: 84.3, roadMin: 65, isLiveOsrm: false },
+            { id: "09189165", name: "Wonneberg", kreis: "Traunstein", plz: "83379", ags: "09189165", lat: 47.9167, lng: 12.7167, type: "gemeinde", categoryLabel: "Gemeinde (LK Traunstein)", roadKm: 79.5, roadMin: 61, isLiveOsrm: false }
+        ];
+
+        // Hilfsfunktion zur Formatierung der Fahrzeit (z. B. "1 Std. 4 Min." oder "33 Min.")
+        function formatDuration(minutes) {
+            const totalMin = Math.round(minutes);
+            if (totalMin < 60) {
+                return `${totalMin} Min.`;
+            }
+            const h = Math.floor(totalMin / 60);
+            const m = totalMin % 60;
+            return m > 0 ? `${h} Std. ${m} Min.` : `${h} Std.`;
+        }
+
+        // Globale Variablen für Karte, Layer & State
+        let map;
+        const markersMap = {};
+        let locationsMarkerGroup;
+        let langkampfenMarker;
+        let routeLayer = null;
+        const osrmRouteCache = {}; // Cache für bereits abgefragte OSRM-Routen
+
+        let activeFilter = "all";
+        let searchQuery = "";
+        let sortBy = "name";
+        let selectedLocationId = null;
+        let isBatchRunning = false;
+
+        // Karte initialisieren (100% API-Key-frei!)
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: false
+            }).setView([47.82, 12.25], 10);
+
+            L.control.zoom({ position: 'topleft' }).addTo(map);
+
+            // Kostenlose, key-freie Kartenkacheln
+            const osmStandard = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
+            });
+
+            const cartoPositron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                subdomains: 'abcd',
+                maxZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+            });
+
+            osmStandard.addTo(map);
+
+            const baseMaps = {
+                "OpenStreetMap Standard": osmStandard,
+                "Hell & Übersichtlich (Positron)": cartoPositron
+            };
+            L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
+
+            // Langkampfen Marker (Tirol, Österreich) hinzufügen
+            const langkampfenIcon = L.divIcon({
+                className: 'custom-div-icon',
+                html: `
+                    <div class="langkampfen-marker-wrapper">
+                        <div class="langkampfen-pulse"></div>
+                        <div class="langkampfen-pin"><i class="fa-solid fa-star"></i></div>
+                    </div>
+                `,
+                iconSize: [46, 46],
+                iconAnchor: [23, 23],
+                popupAnchor: [0, -18]
+            });
+
+            langkampfenMarker = L.marker([langkampfenData.lat, langkampfenData.lng], {
+                icon: langkampfenIcon,
+                zIndexOffset: 1000
+            }).addTo(map);
+
+            langkampfenMarker.bindPopup(`
+                <div class="min-w-[215px]">
+                    <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-100 text-red-700 mb-1">
+                        Zielpunkt · Tirol (Österreich)
+                    </span>
+                    <h3 class="font-bold text-base text-slate-900 leading-tight">${langkampfenData.name}</h3>
+                    <p class="text-xs text-slate-500 mb-2">${langkampfenData.region}</p>
+                    <div class="grid grid-cols-2 gap-1.5 bg-slate-50 p-2 rounded-lg text-xs border border-slate-100">
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">PLZ</span>
+                            <span class="font-semibold text-slate-800">${langkampfenData.plz}</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">GKZ</span>
+                            <span class="font-mono font-semibold text-slate-800">${langkampfenData.gkz}</span>
+                        </div>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                        Koordinaten: ${langkampfenData.lat.toFixed(4)}° N, ${langkampfenData.lng.toFixed(4)}° E
+                    </div>
+                </div>
+            `);
+
+            locationsMarkerGroup = L.featureGroup().addTo(map);
+
+            renderSidebarAndMarkers();
+            resetMapView();
+        }
+
+        // Marker-Icon nach Landkreis/Region erstellen
+        function createLocationIcon(loc) {
+            let kreisClass = "pin-rosenheim";
+            if (loc.kreis === "Miesbach") kreisClass = "pin-miesbach";
+            else if (loc.kreis === "Traunstein") kreisClass = "pin-traunstein";
+
+            let extraClass = "";
+            let size = 17;
+            if (loc.type === "stadt") {
+                extraClass = "pin-stadt";
+                size = 21;
+            } else if (loc.type === "forst") {
+                extraClass = "pin-forst";
+            }
+
+            return L.divIcon({
+                className: 'custom-div-icon',
+                html: `<div id="pin-${loc.id}" class="custom-pin ${kreisClass} ${extraClass} ${loc.id === selectedLocationId ? 'active-pin' : ''}"></div>`,
+                iconSize: [size, size],
+                iconAnchor: [size / 2, size / 2],
+                popupAnchor: [0, -10]
+            });
+        }
+
+        // Popup-HTML für deutsche Orte
+        function createLocationPopup(loc) {
+            const badgeColor = loc.kreis === "Miesbach" ? "bg-emerald-100 text-emerald-700" :
+                               loc.kreis === "Traunstein" ? "bg-violet-100 text-violet-700" :
+                               "bg-blue-100 text-blue-700";
+
+            const routeSourceLabel = loc.isLiveOsrm ? "OSRM Live" : "Richtwert (Klick lädt Live-Route)";
+
+            return `
+                <div class="min-w-[235px]">
+                    <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-md ${badgeColor} mb-1">
+                        ${loc.categoryLabel}
+                    </span>
+                    <h3 class="font-bold text-base text-slate-900 leading-tight">${loc.name}</h3>
+                    <p class="text-xs text-slate-500 mb-2">Kreis: ${loc.kreis} (Bayern, DE)</p>
+                    <div class="grid grid-cols-2 gap-1.5 bg-slate-50 p-2 rounded-lg text-xs border border-slate-100">
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">PLZ</span>
+                            <span class="font-semibold text-slate-800">${loc.plz}</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">AGS</span>
+                            <span class="font-mono font-semibold text-slate-800">${loc.ags}</span>
+                        </div>
+                    </div>
+                    <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <span class="text-slate-500"><i class="fa-solid fa-car text-blue-600 mr-1"></i>PKW-Route:</span>
+                        <span class="font-bold text-blue-700">${loc.roadKm.toFixed(1).replace('.', ',')} km · ${formatDuration(loc.roadMin)}</span>
+                    </div>
+                    <div class="text-[10px] text-slate-400 text-right mt-0.5">${routeSourceLabel}</div>
+                </div>
+            `;
+        }
+
+        // Gefilterte & sortierte Liste ermitteln
+        function getFilteredAndSortedLocations() {
+            const q = searchQuery.toLowerCase().trim();
+
+            const filtered = allLocations.filter(loc => {
+                if (activeFilter !== "all" && loc.kreis !== activeFilter) return false;
+                if (q) {
+                    return (
+                        loc.name.toLowerCase().includes(q) ||
+                        loc.plz.toLowerCase().includes(q) ||
+                        loc.ags.toLowerCase().includes(q) ||
+                        loc.kreis.toLowerCase().includes(q)
+                    );
+                }
+                return true;
+            });
+
+            return filtered.sort((a, b) => {
+                if (sortBy === "distance") {
+                    return a.roadKm - b.roadKm;
+                }
+                if (sortBy === "duration") {
+                    return a.roadMin - b.roadMin;
+                }
+                if (sortBy === "plz") {
+                    const plzA = a.plz === "—" ? "99999" : a.plz;
+                    const plzB = b.plz === "—" ? "99999" : b.plz;
+                    return plzA.localeCompare(plzB, 'de') || a.name.localeCompare(b.name, 'de');
+                }
+                return a.name.localeCompare(b.name, 'de');
+            });
+        }
+
+        // Sidebar-Liste und Karten-Marker synchron rendern
+        function renderSidebarAndMarkers() {
+            const items = getFilteredAndSortedLocations();
+            const listContainer = document.getElementById('locationList');
+
+            locationsMarkerGroup.clearLayers();
+            items.forEach(loc => {
+                const marker = L.marker([loc.lat, loc.lng], {
+                    icon: createLocationIcon(loc),
+                    zIndexOffset: loc.type === "stadt" ? 500 : 100
+                });
+
+                marker.bindPopup(createLocationPopup(loc));
+                marker.on('click', () => selectLocation(loc.id, false));
+                marker.addTo(locationsMarkerGroup);
+                markersMap[loc.id] = marker;
+            });
+
+            if (items.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-10 px-4">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </div>
+                        <p class="text-sm font-medium text-slate-700">Keine Orte gefunden</p>
+                        <p class="text-xs text-slate-500 mt-1">Bitte Suchbegriff anpassen oder Landkreis-Filter zurücksetzen.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = items.map(loc => {
+                const isSelected = loc.id === selectedLocationId;
+                
+                let dotColor = "bg-blue-600";
+                let badgeStyle = "bg-blue-50 text-blue-700 border border-blue-100";
+                if (loc.kreis === "Miesbach") {
+                    dotColor = "bg-emerald-600";
+                    badgeStyle = "bg-emerald-50 text-emerald-700 border border-emerald-100";
+                } else if (loc.kreis === "Traunstein") {
+                    dotColor = "bg-violet-600";
+                    badgeStyle = "bg-violet-50 text-violet-700 border border-violet-100";
+                }
+
+                const forstBadge = loc.type === "forst"
+                    ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium shrink-0">Gemeindefrei</span>`
+                    : (loc.type === "stadt"
+                        ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium shrink-0">Kreisfreie Stadt</span>`
+                        : "");
+
+                const liveDot = loc.isLiveOsrm
+                    ? `<i class="fa-solid fa-circle-check text-emerald-500 text-[9px] ml-1" title="Live über OSRM berechnet"></i>`
+                    : "";
+
+                return `
+                    <div 
+                        data-id="${loc.id}"
+                        onclick="selectLocation('${loc.id}', true)"
+                        class="location-card p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+                            isSelected 
+                                ? 'bg-blue-50/90 border-blue-400 shadow-sm' 
+                                : 'bg-white border-slate-200/80 hover:border-blue-300 hover:bg-slate-50'
+                        }"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="w-2.5 h-2.5 rounded-full ${dotColor} shrink-0"></span>
+                                <h4 class="font-semibold text-sm text-slate-900 truncate">${loc.name}</h4>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded font-medium ${badgeStyle} shrink-0">LK ${loc.kreis}</span>
+                                ${forstBadge}
+                            </div>
+                            <div class="flex items-center gap-3 mt-1 pl-4 text-xs text-slate-500">
+                                <span>PLZ: <strong class="font-medium text-slate-700">${loc.plz}</strong></span>
+                                <span>AGS: <span class="font-mono text-slate-700">${loc.ags}</span></span>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0 pl-2 flex flex-col items-end gap-0.5">
+                            <span id="card-km-${loc.id}" class="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-md" title="PKW-Fahrtstrecke nach Langkampfen">
+                                ${loc.roadKm.toFixed(1).replace('.', ',')} km${liveDot}
+                            </span>
+                            <span id="card-min-${loc.id}" class="text-[10px] text-slate-500 font-medium">
+                                ~${formatDuration(loc.roadMin)}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Auf Langkampfen (Tirol, AT) fokussieren
+        function focusLangkampfen() {
+            clearRouteLine();
+            map.flyTo([langkampfenData.lat, langkampfenData.lng], 12, { duration: 0.8 });
+            langkampfenMarker.openPopup();
+            if (window.innerWidth < 1024) toggleMobileSidebar(false);
+        }
+
+        // Echte PKW-Route via OSRM-Routing-API abrufen und auf der Karte zeichnen
+        async function fetchAndDrawCarRoute(loc, shouldFitBounds) {
+            const banner = document.getElementById('routeBanner');
+            const statusBadge = document.getElementById('routeStatusBadge');
+            const bannerDist = document.getElementById('bannerDistance');
+            const bannerDur = document.getElementById('bannerDuration');
+
+            document.getElementById('bannerTitle').textContent = `${loc.name} (LK ${loc.kreis})`;
+            document.getElementById('bannerSub').textContent = `PLZ: ${loc.plz} · AGS: ${loc.ags}`;
+            bannerDist.textContent = `${loc.roadKm.toFixed(1).replace('.', ',')} km`;
+            bannerDur.textContent = formatDuration(loc.roadMin);
+            statusBadge.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1 text-blue-600"></i>Berechne...`;
+            statusBadge.className = "text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-50 text-blue-700";
+            banner.classList.remove('hidden');
+
+            if (routeLayer) {
+                map.removeLayer(routeLayer);
+                routeLayer = null;
+            }
+
+            // Prüfen, ob Route bereits im Cache vorliegt
+            if (osrmRouteCache[loc.id]) {
+                applyRouteResult(loc, osrmRouteCache[loc.id], shouldFitBounds, "OSRM Live");
+                return;
+            }
+
+            try {
+                const url = `https://router.project-osrm.org/route/v1/driving/${loc.lng},${loc.lat};${langkampfenData.lng},${langkampfenData.lat}?overview=full&geometries=geojson`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error("OSRM Antwortfehler");
+                const data = await response.json();
+
+                if (data.code === "Ok" && data.routes && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    const result = {
+                        distanceKm: route.distance / 1000,
+                        durationMin: route.duration / 60,
+                        geometry: route.geometry
+                    };
+                    osrmRouteCache[loc.id] = result;
+
+                    if (selectedLocationId === loc.id) {
+                        applyRouteResult(loc, result, shouldFitBounds, "OSRM Live");
+                    }
+                } else {
+                    throw new Error("Keine Route gefunden");
+                }
+            } catch (error) {
+                if (selectedLocationId === loc.id) {
+                    statusBadge.textContent = "Richtwert (Offline)";
+                    statusBadge.className = "text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 text-amber-700";
+
+                    routeLayer = L.polyline(
+                        [[loc.lat, loc.lng], [langkampfenData.lat, langkampfenData.lng]],
+                        { color: '#2563eb', weight: 3.5, opacity: 0.75, dashArray: '6, 6' }
+                    ).addTo(map);
+
+                    if (shouldFitBounds) {
+                        map.fitBounds(routeLayer.getBounds(), { padding: [70, 70] });
+                    }
+                }
+            }
+        }
+
+        function applyRouteResult(loc, result, shouldFitBounds, badgeLabel) {
+            loc.roadKm = result.distanceKm;
+            loc.roadMin = result.durationMin;
+            loc.isLiveOsrm = true;
+
+            const cardKm = document.getElementById(`card-km-${loc.id}`);
+            const cardMin = document.getElementById(`card-min-${loc.id}`);
+            if (cardKm) cardKm.innerHTML = `${loc.roadKm.toFixed(1).replace('.', ',')} km<i class="fa-solid fa-circle-check text-emerald-500 text-[9px] ml-1" title="Live über OSRM berechnet"></i>`;
+            if (cardMin) cardMin.textContent = `~${formatDuration(loc.roadMin)}`;
+
+            if (markersMap[loc.id]) {
+                markersMap[loc.id].setPopupContent(createLocationPopup(loc));
+            }
+
+            const statusBadge = document.getElementById('routeStatusBadge');
+            statusBadge.textContent = badgeLabel;
+            statusBadge.className = "text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700";
+            document.getElementById('bannerDistance').textContent = `${loc.roadKm.toFixed(1).replace('.', ',')} km`;
+            document.getElementById('bannerDuration').textContent = formatDuration(loc.roadMin);
+
+            if (routeLayer) {
+                map.removeLayer(routeLayer);
+            }
+            routeLayer = L.geoJSON(result.geometry, {
+                style: {
+                    color: '#2563eb',
+                    weight: 5,
+                    opacity: 0.85,
+                    lineCap: 'round',
+                    lineJoin: 'round'
+                }
+            }).addTo(map);
+
+            if (shouldFitBounds) {
+                map.fitBounds(routeLayer.getBounds(), { padding: [75, 75] });
+            }
+        }
+
+        // Batch-Funktion: Alle angezeigten PKW-Strecken rate-limit-freundlich live via OSRM laden
+        async function loadAllVisibleRoutes() {
+            if (isBatchRunning) return;
+            const items = getFilteredAndSortedLocations().filter(loc => !loc.isLiveOsrm);
+            const btn = document.getElementById('batchRouteBtn');
+            const btnText = document.getElementById('batchRouteBtnText');
+
+            if (items.length === 0) {
+                showToast("Alle angezeigten PKW-Strecken sind bereits live berechnet!");
+                return;
+            }
+
+            isBatchRunning = true;
+            btn.classList.add('opacity-80', 'cursor-wait');
+
+            let loadedCount = 0;
+            for (let i = 0; i < items.length; i++) {
+                const loc = items[i];
+                btnText.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i>Lade PKW-Strecken (${i + 1}/${items.length})...`;
+
+                try {
+                    const url = `https://router.project-osrm.org/route/v1/driving/${loc.lng},${loc.lat};${langkampfenData.lng},${langkampfenData.lat}?overview=full&geometries=geojson`;
+                    const response = await fetch(url);
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.code === "Ok" && data.routes && data.routes.length > 0) {
+                            const route = data.routes[0];
+                            osrmRouteCache[loc.id] = {
+                                distanceKm: route.distance / 1000,
+                                durationMin: route.duration / 60,
+                                geometry: route.geometry
+                            };
+                            loc.roadKm = route.distance / 1000;
+                            loc.roadMin = route.duration / 60;
+                            loc.isLiveOsrm = true;
+                            loadedCount++;
+
+                            const cardKm = document.getElementById(`card-km-${loc.id}`);
+                            const cardMin = document.getElementById(`card-min-${loc.id}`);
+                            if (cardKm) cardKm.innerHTML = `${loc.roadKm.toFixed(1).replace('.', ',')} km<i class="fa-solid fa-circle-check text-emerald-500 text-[9px] ml-1"></i>`;
+                            if (cardMin) cardMin.textContent = `~${formatDuration(loc.roadMin)}`;
+                            if (markersMap[loc.id]) markersMap[loc.id].setPopupContent(createLocationPopup(loc));
+                        }
+                    }
+                } catch (e) {
+                    // Einzelnen Fehler überspringen und fortfahren
+                }
+
+                // Kurze Pause (140 ms) zur Schonung der öffentlichen OSRM-API
+                await new Promise(resolve => setTimeout(resolve, 140));
+            }
+
+            isBatchRunning = false;
+            btn.classList.remove('opacity-80', 'cursor-wait');
+            btnText.textContent = "Alle PKW-Strecken live geladen ✓";
+            renderSidebarAndMarkers();
+            showToast(`${loadedCount} PKW-Strecken live über OSRM aktualisiert!`);
+        }
+
+        // Ort auswählen & PKW-Route berechnen
+        function selectLocation(id, shouldFitBounds = true) {
+            const loc = allLocations.find(item => item.id === id);
+            if (!loc) return;
+
+            selectedLocationId = id;
+
+            document.querySelectorAll('.custom-pin').forEach(el => el.classList.remove('active-pin'));
+            const currentPin = document.getElementById(`pin-${id}`);
+            if (currentPin) currentPin.classList.add('active-pin');
+
+            document.querySelectorAll('.location-card').forEach(card => {
+                if (card.dataset.id === selectedLocationId) {
+                    card.classList.remove('bg-white', 'border-slate-200/80');
+                    card.classList.add('bg-blue-50/90', 'border-blue-400', 'shadow-sm');
+                } else {
+                    card.classList.add('bg-white', 'border-slate-200/80');
+                    card.classList.remove('bg-blue-50/90', 'border-blue-400', 'shadow-sm');
+                }
+            });
+
+            const marker = markersMap[id];
+            if (marker) {
+                marker.openPopup();
+            }
+
+            fetchAndDrawCarRoute(loc, shouldFitBounds);
+
+            if (window.innerWidth < 1024) {
+                toggleMobileSidebar(false);
+            }
+        }
+
+        function clearRouteLine() {
+            if (routeLayer) {
+                map.removeLayer(routeLayer);
+                routeLayer = null;
+            }
+            document.getElementById('routeBanner').classList.add('hidden');
+            selectedLocationId = null;
+            document.querySelectorAll('.custom-pin').forEach(el => el.classList.remove('active-pin'));
+            document.querySelectorAll('.location-card').forEach(card => {
+                card.classList.add('bg-white', 'border-slate-200/80');
+                card.classList.remove('bg-blue-50/90', 'border-blue-400', 'shadow-sm');
+            });
+        }
+
+        // Gesamtansicht: Alle angezeigten Orte + Langkampfen einpassen
+        function resetMapView() {
+            clearRouteLine();
+            const bounds = L.latLngBounds([[langkampfenData.lat, langkampfenData.lng]]);
+            locationsMarkerGroup.eachLayer(layer => {
+                bounds.extend(layer.getLatLng());
+            });
+            map.fitBounds(bounds, { padding: [45, 45] });
+        }
+
+        // Komplette Anwendung als eigenständige HTML-Datei herunterladen (zum Teilen)
+        function downloadStandaloneHTML() {
+            const htmlContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "Rosenheim_Miesbach_Traunstein_Karte.html";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast("HTML-Datei heruntergeladen – bereit zum Teilen!");
+        }
+
+        // CSV-Export der aktuell gefilterten Liste inkl. Landkreis, PKW-Entfernung & Fahrzeit
+        function exportFilteredCSV() {
+            const items = getFilteredAndSortedLocations();
+            const headers = ["Landkreis", "Stadt oder Gemeinde", "Typ", "Postleitzahl", "AGS", "Breitengrad (Lat)", "Laengengrad (Lng)", "PKW-Strecke nach Langkampfen (km)", "Fahrzeit (Min.)"];
+            
+            const rows = items.map(loc => [
+                `"${loc.kreis}"`,
+                `"${loc.name}"`,
+                `"${loc.categoryLabel}"`,
+                `"${loc.plz}"`,
+                `"${loc.ags}"`,
+                loc.lat.toFixed(4).replace('.', ','),
+                loc.lng.toFixed(4).replace('.', ','),
+                loc.roadKm.toFixed(1).replace('.', ','),
+                Math.round(loc.roadMin)
+            ]);
+
+            const csvContent = "\uFEFF" + [headers.join(";"), ...rows.map(r => r.join(";"))].join("\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", "Grenznahe_Orte_RO_MB_TS_Langkampfen.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast(`${items.length} Einträge als CSV exportiert.`);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toastNotification');
+            document.getElementById('toastMessage').textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3200);
+        }
+
+        // Event-Listener: Suche
+        const searchInput = document.getElementById('searchInput');
+        const clearSearchBtn = document.getElementById('clearSearchBtn');
+
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            clearSearchBtn.classList.toggle('hidden', searchQuery.length === 0);
+            renderSidebarAndMarkers();
+        });
+
+        clearSearchBtn.addEventListener('click', () => {
+            searchQuery = "";
+            searchInput.value = "";
+            clearSearchBtn.classList.add('hidden');
+            renderSidebarAndMarkers();
+        });
+
+        // Event-Listener: Sortierung
+        document.getElementById('sortSelect').addEventListener('change', (e) => {
+            sortBy = e.target.value;
+            renderSidebarAndMarkers();
+        });
+
+        // Event-Listener: Landkreis-Filter-Tabs
+        document.querySelectorAll('.filter-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-chip').forEach(b => {
+                    b.classList.remove('active', 'bg-slate-800', 'text-white', 'shadow-sm');
+                    b.classList.add('bg-white', 'text-slate-600', 'border', 'border-slate-200');
+                });
+
+                btn.classList.add('active', 'bg-slate-800', 'text-white', 'shadow-sm');
+                btn.classList.remove('bg-white', 'text-slate-600', 'border', 'border-slate-200');
+
+                activeFilter = btn.dataset.filter;
+                renderSidebarAndMarkers();
+                resetMapView();
+            });
+        });
+
+        // Mobile Sidebar Toggle
+        const sidebar = document.getElementById('sidebar');
+        const mobileToggleBtn = document.getElementById('mobileToggleBtn');
+        const mobileToggleText = document.getElementById('mobileToggleText');
+        let isSidebarOpenMobile = false;
+
+        function toggleMobileSidebar(forceState) {
+            isSidebarOpenMobile = typeof forceState === 'boolean' ? forceState : !isSidebarOpenMobile;
+            if (isSidebarOpenMobile) {
+                sidebar.classList.remove('translate-y-full');
+                sidebar.classList.add('translate-y-0');
+                mobileToggleText.textContent = "Karte";
+            } else {
+                sidebar.classList.add('translate-y-full');
+                sidebar.classList.remove('translate-y-0');
+                mobileToggleText.textContent = "Liste";
+                setTimeout(() => map.invalidateSize(), 300);
+            }
+        }
+
+        mobileToggleBtn.addEventListener('click', () => toggleMobileSidebar());
+
+        // Start nach Laden des Fensters
+        window.onload = function() {
+            initMap();
+        };
+    </script>
+</body>
+</html>
